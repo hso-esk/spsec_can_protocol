@@ -79,7 +79,8 @@ signed char participant_channel_calculate_padding(int message_length) {
 
 // Reconstruct the full timestamp and padding count carried in a received frame's trailer.
 signed char participant_channel_restore_timestamp_and_padding(
-    uint8_t *original_timestamp_ptr, SPsecAppData *msg_ptr, uint8_t *result_ptr) {
+    uint8_t *original_timestamp_ptr, SPsecAppData *msg_ptr, uint8_t validity_bits,
+    uint8_t *result_ptr) {
   int padding;
   uint8_t new_lsb[8];
   separate_padding(msg_ptr->timestamp + 0, &padding, new_lsb);
@@ -98,12 +99,14 @@ signed char participant_channel_restore_timestamp_and_padding(
   LOG_DEBUG(logger_name_ptr, "Current timestamp_ptr LSBs: 0x%03x", current_lsb);
   LOG_DEBUG(logger_name_ptr, "Message timestamp_ptr LSBs: 0x%03x", frame12);
 
-  // Restore full timestamp closest to local clock within +/-2048 ticks.
-  int32_t delta = (int32_t)frame12 - (int32_t)current_lsb;
-  if (delta > 2048)
-    delta -= 4096;
-  else if (delta < -2048)
-    delta += 4096;
+  // SPsec302 v1.44 §2.9.1: use the n validity bits and pick the full timestamp closest to the local
+  // clock, within [-2^(n-1), 2^(n-1)) ticks; a frame further away fails tag verification.
+  if (validity_bits < 8 || validity_bits > 12)
+    validity_bits = 12;
+  int32_t span = 1 << validity_bits;
+  int32_t delta = ((int32_t)frame12 - (int32_t)current_lsb) & (span - 1);
+  if (delta >= span / 2)
+    delta -= span;
   uint64_t restored_int = (uint64_t)((int64_t)orig_int + delta);
 
   for (int i = 0; i < 8; i++) {

@@ -25,7 +25,7 @@ void set_heartbeat_address(SPsecHeartbeatMessage *msg_ptr) {
 }
 
 void set_broadcast_timesync_address(AppData *msg_ptr) {
-  msg_ptr->address = 0x02210000 | (CPMT_SYNC << 8);
+  msg_ptr->address = SPSEC_SYNC_BROADCAST_ID;
 }
 
 SPsecMessage *parse_timesync_request_frame(uint8_t *arb_id_bytes_ptr,
@@ -53,18 +53,17 @@ SPsecMessage *parse_timesync_response_frame(uint8_t *arb_id_bytes_ptr,
                                             const CanFrame *frame_ptr) {
   LOG_INFO(logger_name_ptr, "Received TimeSync response for PID %u",
            arb_id_bytes_ptr[0] & 0x7F);
-  // Frame layout: timestamp_ptr (8 bytes) || csalt (4 bytes) || auth_tag_ptr (8
-  // bytes)
-  if (frame_ptr->len < TIMESTAMP_SIZE + 4 + AUTH_TAG_SIZE) {
+  // Frame layout (SPsec302 v1.44 §6.5.2): tim (8) || csalt (8) || tag (8)
+  if (frame_ptr->len < TIMESTAMP_SIZE + CSALT_LEN + AUTH_TAG_SIZE) {
     LOG_ERROR(logger_name_ptr,
               "TimeSync response frame too short: len=%u (need %u)",
               (unsigned)frame_ptr->len,
-              (unsigned)(TIMESTAMP_SIZE + 4 + AUTH_TAG_SIZE));
+              (unsigned)(TIMESTAMP_SIZE + CSALT_LEN + AUTH_TAG_SIZE));
     return NULL;
   }
   SPsecTimeSyncResponse *resp_ptr = timesyncresponse_new(
       (uint8_t *)frame_ptr->data, (uint8_t *)(frame_ptr->data + TIMESTAMP_SIZE),
-      (uint8_t *)(frame_ptr->data + TIMESTAMP_SIZE + 4), AUTH_TAG_SIZE,
+      (uint8_t *)(frame_ptr->data + TIMESTAMP_SIZE + CSALT_LEN), AUTH_TAG_SIZE,
       arb_id_bytes_ptr[0] & 0x7F);
   if (!resp_ptr)
     return NULL;

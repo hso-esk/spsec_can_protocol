@@ -38,9 +38,7 @@ participant_channel_send_server_hello(SPsecCommChannel *channel_ptr,
   return 0;
 }
 
-/**
- * @brief Send a ServerFinished frame including the authentication tag.
- */
+/** Sends a ServerFinished frame including the authentication tag. */
 signed char
 participant_channel_send_server_finished(SPsecCommChannel *channel_ptr,
                                          SPsecServerFinishedMessage *msg_ptr) {
@@ -69,9 +67,7 @@ participant_channel_send_server_finished(SPsecCommChannel *channel_ptr,
   return 0;
 }
 
-/**
- * @brief Transmit a CPMT_AUTH_TIME request carrying the client random_ptr.
- */
+/** Transmits a CPMT_AUTH_TIME request carrying the client random. */
 signed char
 participant_channel_send_timesync_request(SPsecCommChannel *channel_ptr,
                                           SPsecTimeSyncRequest *msg_ptr) {
@@ -170,9 +166,7 @@ signed char participant_channel_send_spapp_data(SPsecCommChannel *channel_ptr,
   return 0;
 }
 
-/**
- * @brief Send a ReadInitiate response payload back to the client.
- */
+/** Sends a ReadInitiate response payload to the client. */
 signed char participant_channel_send_read_initiate_response(
     SPsecCommChannel *channel_ptr, SPsecReadInitiateMessage *msg_ptr) {
   uint8_t payload[8 + AUTH_TAG_SIZE];
@@ -196,10 +190,9 @@ signed char participant_channel_send_read_initiate_response(
   return 0;
 }
 
-/**
- * @brief Send an encrypted read segment response (data_ptr + tag).
- */
-// Round payload length up to next valid CAN FD DLC, padding with 0xFF.
+/** Sends an encrypted read segment response (data + tag). */
+// Rounds a payload length up to a valid CAN FD DLC (0-8, 12, 16, 20, 24, 32, 48, 64);
+// the gap is filled with 0xFF padding.
 static size_t next_canfd_dlc(size_t len) {
   static const size_t dlcs[] = {12, 16, 20, 24, 32, 48, 64};
   if (len <= 8)
@@ -247,9 +240,7 @@ signed char participant_channel_send_read_segment_response(
   return 0;
 }
 
-/**
- * @brief Send a WriteInitiate response payload.
- */
+/** Sends a WriteInitiate response payload. */
 signed char participant_channel_send_write_initiate_response(
     SPsecCommChannel *channel_ptr, SPsecWriteInitiateMessage *msg_ptr) {
   uint8_t payload[8 + AUTH_TAG_SIZE];
@@ -274,9 +265,7 @@ signed char participant_channel_send_write_initiate_response(
   return 0;
 }
 
-/**
- * @brief Send a WriteSegment response payload (ciphertext_ptr + tag).
- */
+/** Sends a WriteSegment response payload (ciphertext + tag). */
 signed char participant_channel_send_write_segment_response(
     SPsecCommChannel *channel_ptr, SPsecClientWriteSegmentResponse *msg_ptr) {
   uint8_t payload[4 + AUTH_TAG_SIZE];
@@ -301,9 +290,7 @@ signed char participant_channel_send_write_segment_response(
   return 0;
 }
 
-/**
- * @brief Send the SessionTerminate response auth tag.
- */
+/** Sends the SessionTerminate response auth tag. */
 signed char participant_channel_send_session_terminate_response(
     SPsecCommChannel *channel_ptr, SPsecSessionTerminateMessage *msg_ptr) {
   // Server terminate response includes auth tag (8 bytes)
@@ -334,17 +321,16 @@ participant_channel_send_timesync_response(SPsecCommChannel *channel_ptr,
   // 0x1h = 000 001|1|0|
   uint32_t base_id = (0x06230000 | ((CPMT_AUTH_TIME & 0xFF) << 8) |
                       (msg_ptr->participant_id | 0x80));
-  // Payload layout: timestamp (8 bytes) || csalt (4 bytes) || auth_tag
-  // (8 bytes)
-  size_t payload_len = 8 + 4 + msg_ptr->auth_tag_len;
+  // Payload (SPsec302 v1.44 §6.5.2): tim (8) || csalt (8) || tag (8)
+  size_t payload_len = 8 + CSALT_LEN + msg_ptr->auth_tag_len;
   uint8_t *payload_ptr = malloc(payload_len);
   if (!payload_ptr) {
     LOG_ERROR(logger_name_ptr, "Failed to allocate payload for timesync response");
     return -1;
   }
   memcpy(payload_ptr, msg_ptr->timestamp, 8);
-  memcpy(payload_ptr + 8, msg_ptr->csalt, 4);
-  memcpy(payload_ptr + 12, msg_ptr->auth_tag_ptr, msg_ptr->auth_tag_len);
+  memcpy(payload_ptr + 8, msg_ptr->csalt, CSALT_LEN);
+  memcpy(payload_ptr + 8 + CSALT_LEN, msg_ptr->auth_tag_ptr, msg_ptr->auth_tag_len);
 
   LOG_INFO(logger_name_ptr, "Sending timesync response");
 

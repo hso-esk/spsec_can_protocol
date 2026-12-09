@@ -127,50 +127,20 @@ SPsecMessage *parse_write_segment_request_frame(uint8_t *arb_id_bytes_ptr,
                                                 const CanFrame *frame_ptr) {
   LOG_INFO(logger_name_ptr, "Received ClientWriteSegmentRequest with PID %d",
            arb_id_bytes_ptr[0] & 0x7F);
-  // frame_ptr->len may include DLC padding. Determine effective ciphertext_ptr
-  // length
-  uint8_t payload_without_tag =
-      (frame_ptr->len >= AUTH_TAG_SIZE) ? (uint8_t)(frame_ptr->len - AUTH_TAG_SIZE) : 0;
-  // Allowed single-segment ciphertext sizes in descending order
-  const uint8_t allowed_sizes[] = {KEY_LEN, 16, SALT_LEN, 4, 2, 1};
-  uint8_t cipher_len_effective = 0;
-  for (size_t i = 0; i < sizeof(allowed_sizes) / sizeof(allowed_sizes[0]);
-       i++) {
-    if (payload_without_tag >= allowed_sizes[i]) {
-      cipher_len_effective = allowed_sizes[i];
-      break;
-    }
-  }
-
-  LOG_DEBUG(
-      logger_name_ptr,
-      "WriteSegment split: frame_len=%u payload_no_tag=%u chosen_cipher_len=%u",
-      (unsigned)frame_ptr->len, (unsigned)payload_without_tag,
-      (unsigned)cipher_len_effective);
-
-  if (cipher_len_effective == 0) {
-    LOG_ERROR(
-        logger_name_ptr,
-        "Invalid WriteSegment frame length: len=%u (payload without tag %u)",
-        (unsigned)frame_ptr->len, (unsigned)payload_without_tag);
+  // Data/tag/FFh padding split depends on the length agreed at Write Initiate (SPsec201 v1.38 §6.3);
+  // keep the whole payload, register_check_write_segment() splits it.
+  if (frame_ptr->len < AUTH_TAG_SIZE + 1) {
+    LOG_ERROR(logger_name_ptr, "Invalid WriteSegment frame length: len=%u",
+              (unsigned)frame_ptr->len);
     return NULL;
   }
-
-  // SPsec302 §2.10: the shared-counter LSB is carried in arbitration byte 2
-  // (bits 16-23), not byte 3 (the plane/priority byte).
   uint8_t cnt_lsb = arb_id_bytes_ptr[2] & 0xFF;
-  uint8_t *data_ptr = malloc(cipher_len_effective);
-  if (!data_ptr)
-    return NULL;
   SPsecClientWriteSegmentRequest *write_seg_msg_ptr = spsecwritesegmentrequest_new(
-      arb_id_bytes_ptr[0] & 0x7F, cnt_lsb, data_ptr, cipher_len_effective);
-  // Free temporary scratch buffer after message initialization.
-  free(data_ptr);
+      arb_id_bytes_ptr[0] & 0x7F, cnt_lsb, (uint8_t *)frame_ptr->data,
+      (uint8_t)frame_ptr->len);
   if (!write_seg_msg_ptr)
     return NULL;
-  memcpy(write_seg_msg_ptr->ciphertext_ptr, frame_ptr->data, cipher_len_effective);
-  memcpy(write_seg_msg_ptr->auth_tag, frame_ptr->data + cipher_len_effective,
-         AUTH_TAG_SIZE);
+  memcpy(write_seg_msg_ptr->ciphertext_ptr, frame_ptr->data, frame_ptr->len);
   write_seg_msg_ptr->address = frame_ptr->can_id & CAN_ID_MASK;
   SPsecMessage *msg_ptr =
       spsecmessage_new(MSGTYPE_CLIENT_WRITE_SEGMENT, write_seg_msg_ptr);

@@ -2,7 +2,7 @@
 
 This repository implements the core logic for mapping the abstract SPsec Sublayer (`SPsec302`) to the physical CAN FD transport layer.
 
-This module focuses on the encoding the SPsec Data Plane and Control Plane messages into the CAN FD frames.
+This module focuses on encoding the SPsec Data Plane and Control Plane messages into the CAN FD frames.
 
 ## CAN FD Mapping Details
 
